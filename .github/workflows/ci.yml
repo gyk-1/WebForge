@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deterministic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.3'
+          cache: npm
+          cache-dependency-path: web-forge-frontend/package-lock.json
+      - name: Check toolchain and current repository snapshot
+        run: |
+          node --test scripts/verification-scripts.test.mjs
+          node scripts/check-toolchain.mjs
+          node scripts/check-repository.mjs
+      - name: Deterministic backend tests and package
+        run: sh ./mvnw -s .mvn/settings-ci.xml -B clean verify
+      - name: Verify required suites actually ran
+        run: node scripts/check-test-reports.mjs
+      - name: Verify local configuration is excluded from both JAR formats
+        shell: pwsh
+        run: ./verification/model-clients/verify-local-config-package.ps1 -OutputDirectory target/package-contract-check
+      - name: Frontend dependencies
+        working-directory: web-forge-frontend
+        run: npm ci
+      - name: Frontend checks
+        working-directory: web-forge-frontend
+        run: |
+          npm run test:vue-task
+          npm run lint:check
+          npm run build
+      - name: Test reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: deterministic-test-reports
+          path: |
+            target/surefire-reports/*.xml
+            target/package-contract-check/package-check.json
+          if-no-files-found: warn
+          retention-days: 7

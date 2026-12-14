@@ -1,0 +1,10 @@
+# Selected by Surefire. No real endpoints or credentials are supplied here.
+logging:
+  level:
+    dev.langchain4j: OFF
+web-forge:
+  vue-task:
+    mq:
+      enabled: false
+    timeout-sweep:
+      enabled: false

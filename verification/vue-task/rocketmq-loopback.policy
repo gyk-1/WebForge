@@ -1,0 +1,20 @@
+// JDK 21 test processes only. RocketMQ 5.3.3 binds its HA replication socket to a wildcard.
+// Limit accepted connections to loopback, including that auxiliary listener.
+grant {
+    permission java.net.SocketPermission "localhost:0-", "listen,connect,accept,resolve";
+    permission java.net.SocketPermission "127.0.0.1:0-", "listen,connect,accept,resolve";
+    permission java.net.SocketPermission "*", "resolve";
+    permission java.net.NetPermission "*";
+    permission java.io.FilePermission "<<ALL FILES>>", "read,write,delete,execute,readlink";
+    permission java.lang.RuntimePermission "*";
+    permission java.util.PropertyPermission "*", "read,write";
+    permission java.lang.reflect.ReflectPermission "*";
+    permission java.security.SecurityPermission "*";
+    permission java.util.logging.LoggingPermission "control";
+    permission java.lang.management.ManagementPermission "monitor";
+    permission java.lang.management.ManagementPermission "control";
+    permission javax.management.MBeanServerPermission "*";
+    permission javax.management.MBeanPermission "*", "*";
+    permission javax.management.MBeanTrustPermission "*";
+    permission javax.security.auth.AuthPermission "*";
+};

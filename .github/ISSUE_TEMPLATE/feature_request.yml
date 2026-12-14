@@ -1,0 +1,20 @@
+name: 需求
+description: 讨论目标、范围和验收
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 用户场景与目标
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收标准与不做的内容
+    validations:
+      required: true
+  - type: textarea
+    id: decisions
+    attributes:
+      label: 约束及技术决策
+      description: 按需说明权限、状态一致性、取消/重试、模型预算、文件安全、迁移及测试依赖。

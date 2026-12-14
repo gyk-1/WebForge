@@ -1,0 +1,65 @@
+# Copy to ./config/application-local.yml (ignored), then supply environment variables.
+spring:
+  datasource:
+    url: ${WEBFORGE_DB_URL:jdbc:mysql://localhost:3306/web_forge}
+    username: ${WEBFORGE_DB_USER:root}
+    password: ${WEBFORGE_DB_PASSWORD:}
+  data:
+    redis:
+      host: ${WEBFORGE_REDIS_HOST:localhost}
+      port: ${WEBFORGE_REDIS_PORT:6379}
+      password: ${WEBFORGE_REDIS_PASSWORD:}
+      database: 1
+      ttl: 3600
+
+langchain4j:
+  open-ai:
+    chat-model:
+      base-url: ${WEBFORGE_MODEL_BASE_URL:https://api.deepseek.com}
+      api-key: ${WEBFORGE_MODEL_API_KEY:}
+      model-name: ${WEBFORGE_MODEL_NAME:deepseek-flash}
+      reasoning-effort: ${WEBFORGE_MODEL_REASONING_EFFORT:none}
+      max-tokens: 8192
+      log-requests: false
+      log-responses: false
+    streaming-chat-model:
+      base-url: ${WEBFORGE_MODEL_BASE_URL:https://api.deepseek.com}
+      api-key: ${WEBFORGE_MODEL_API_KEY:}
+      model-name: ${WEBFORGE_MODEL_NAME:deepseek-flash}
+      reasoning-effort: ${WEBFORGE_MODEL_REASONING_EFFORT:none}
+      max-tokens: 8192
+      log-requests: false
+      log-responses: false
+    routing-chat-model:
+      base-url: ${WEBFORGE_MODEL_BASE_URL:https://api.deepseek.com}
+      api-key: ${WEBFORGE_MODEL_API_KEY:}
+      model-name: ${WEBFORGE_ROUTING_MODEL_NAME:${WEBFORGE_MODEL_NAME:deepseek-flash}}
+      reasoning-effort: ${WEBFORGE_MODEL_REASONING_EFFORT:none}
+      max-tokens: 512
+      log-requests: false
+      log-responses: false
+    reasoning-streaming-chat-model:
+      base-url: ${WEBFORGE_MODEL_BASE_URL:https://api.deepseek.com}
+      api-key: ${WEBFORGE_MODEL_API_KEY:}
+      model-name: ${WEBFORGE_VUE_MODEL_NAME:${WEBFORGE_MODEL_NAME:deepseek-flash}}
+      reasoning-effort: ${WEBFORGE_MODEL_REASONING_EFFORT:none}
+      max-tokens: 8192
+      log-requests: false
+      log-responses: false
+
+cos:
+  client:
+    host: ${WEBFORGE_COS_HOST:}
+    secret-id: ${WEBFORGE_COS_SECRET_ID:}
+    secret-key: ${WEBFORGE_COS_SECRET_KEY:}
+    region: ${WEBFORGE_COS_REGION:}
+    bucket: ${WEBFORGE_COS_BUCKET:}
+
+web-forge:
+  vue-task:
+    artifact-root: ${WEBFORGE_VUE_ARTIFACT_ROOT:}
+    mq:
+      enabled: ${WEBFORGE_VUE_MQ_ENABLED:false}
+      name-server: ${WEBFORGE_MQ_NAMESERVER:127.0.0.1:9876}
+    timeout-sweep:
+      enabled: ${WEBFORGE_VUE_MQ_ENABLED:false}

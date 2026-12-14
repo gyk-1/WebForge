@@ -1,0 +1,44 @@
+services:
+  init-permissions:
+    image: apache/rocketmq:5.3.3@sha256:455287638deddbbcd6cf48cdf988ed4d05bbac7265acc0c399d9d8228862a7d7
+    user: "0:0"
+    entrypoint: ["sh", "-c"]
+    command: ["chown -R 3000:3000 /state/namesrv-logs /state/broker-logs /state/broker-store"]
+    volumes:
+      - namesrv-logs:/state/namesrv-logs
+      - broker-logs:/state/broker-logs
+      - broker-store:/state/broker-store
+  namesrv:
+    image: apache/rocketmq:5.3.3@sha256:455287638deddbbcd6cf48cdf988ed4d05bbac7265acc0c399d9d8228862a7d7
+    command: sh mqnamesrv
+    depends_on:
+      init-permissions:
+        condition: service_completed_successfully
+    environment:
+      JAVA_OPT_EXT: "-Xms128m -Xmx256m -Xmn64m"
+    ports:
+      - "127.0.0.1:9876:9876"
+    volumes:
+      - namesrv-logs:/home/rocketmq/logs
+  broker:
+    image: apache/rocketmq:5.3.3@sha256:455287638deddbbcd6cf48cdf988ed4d05bbac7265acc0c399d9d8228862a7d7
+    command: sh mqbroker -c /home/rocketmq/broker.conf
+    depends_on:
+      namesrv:
+        condition: service_started
+      init-permissions:
+        condition: service_completed_successfully
+    environment:
+      NAMESRV_ADDR: namesrv:9876
+      JAVA_OPT_EXT: "-Xms256m -Xmx512m -Xmn128m -XX:MaxDirectMemorySize=256m"
+    ports:
+      - "127.0.0.1:10911:10911"
+      - "127.0.0.1:10909:10909"
+    volumes:
+      - ./broker.conf:/home/rocketmq/broker.conf:ro
+      - broker-store:/home/rocketmq/store
+      - broker-logs:/home/rocketmq/logs
+volumes:
+  namesrv-logs:
+  broker-store:
+  broker-logs:

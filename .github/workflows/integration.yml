@@ -1,0 +1,100 @@
+name: Integration
+
+on:
+  workflow_dispatch:
+    inputs:
+      with_rocketmq:
+        description: Run isolated real RocketMQ fault tests
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  external:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: disposable-ci-password
+          MYSQL_DATABASE: web_forge_vue_task_test_c1
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent -h 127.0.0.1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=15
+    env:
+      VUE_TASK_TEST_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/web_forge_vue_task_test_c1?allowPublicKeyRetrieval=true&useSSL=false
+      VUE_TASK_TEST_MYSQL_USER: root
+      VUE_TASK_TEST_MYSQL_PASSWORD: disposable-ci-password
+      VUE_BUILD_PROCESS_TESTS: 'true'
+      VUE_TASK_TEST_REDIS_SERVER: /usr/bin/redis-server
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.3'
+          cache: npm
+          cache-dependency-path: web-forge-frontend/package-lock.json
+      - name: Install declared Redis executable
+        run: |
+          if ! test -x /usr/bin/redis-server; then
+            sudo apt-get update
+            sudo apt-get install -y redis-server
+          fi
+      - name: Install Vue fixture dependencies
+        working-directory: web-forge-frontend
+        run: npm ci
+      - name: Prepare fixture path
+        run: echo "VUE_BUILD_TEST_MODULES=$GITHUB_WORKSPACE/web-forge-frontend/node_modules" >> "$GITHUB_ENV"
+      - name: Prepare verified Apache RocketMQ distribution
+        if: inputs.with_rocketmq
+        run: |
+          release=rocketmq-all-5.3.3-bin-release
+          archive="$RUNNER_TEMP/$release.zip"
+          curl --fail --location --retry 3 "https://archive.apache.org/dist/rocketmq/5.3.3/$release.zip" -o "$archive"
+          echo "a6c6a15eedf12820d487cb91047a7f30e4c9522d698c8844db5c34fa3096b3a4fb69e208ef04ce767ba7890461c97e4f2b3771620aa8a8be7b287fc210828dbe  $archive" | sha512sum --check
+          unzip -q "$archive" -d "$RUNNER_TEMP/rocketmq"
+          echo "VUE_MQ_TEST_HOME=$RUNNER_TEMP/rocketmq/$release" >> "$GITHUB_ENV"
+          node --input-type=module -e "import {randomBytes} from 'node:crypto'; console.log('VUE_MQ_TEST_SUFFIX='+randomBytes(6).toString('hex'))" >> "$GITHUB_ENV"
+      - name: Check declared prerequisites
+        env:
+          WITH_ROCKETMQ: ${{ inputs.with_rocketmq }}
+        run: |
+          node scripts/check-toolchain.mjs
+          if test "$WITH_ROCKETMQ" = true; then
+            node scripts/check-integration-env.mjs --with-rocketmq
+          else
+            node scripts/check-integration-env.mjs
+          fi
+      - name: External integration tests with model stubs
+        run: sh ./mvnw -s .mvn/settings-ci.xml -B -Pvue-task-reliability -Dgroups=external-service clean verify
+      - name: Reject missing or unexpectedly skipped suites
+        env:
+          WITH_ROCKETMQ: ${{ inputs.with_rocketmq }}
+        run: |
+          if test "$WITH_ROCKETMQ" = true; then
+            node scripts/check-test-reports.mjs --require-external --with-rocketmq
+          else
+            node scripts/check-test-reports.mjs --require-external
+          fi
+      - name: Integration reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: integration-test-reports
+          path: target/surefire-reports/*.xml
+          if-no-files-found: warn
+          retention-days: 7

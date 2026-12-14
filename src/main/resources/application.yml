@@ -1,0 +1,135 @@
+spring:
+  application:
+    name: web-forge
+  # mysql
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/web_forge
+    username: root
+    password: ${WEBFORGE_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${WEBFORGE_DB_POOL_MAX_SIZE:32}
+      minimum-idle: ${WEBFORGE_DB_POOL_MIN_IDLE:10}
+  profiles:
+    active: local
+  # redis
+  data:
+    redis:
+      host: localhost
+      port: 6380
+      password:
+      # 会话用独立库号；注意 langchain4j 的 RedisChatMemoryStore 不读这项，仍写 db 0
+      database: 1
+      ttl: 3600
+  # session 配置
+  session:
+    store-type: redis
+    # 独立命名空间，避免和同机其他 Spring Session 项目抢 spring:session 键
+    redis:
+      namespace: web-forge:session
+    # session 30 天过期
+    timeout: 2592000
+server:
+  port: 8123
+  servlet:
+    context-path: /api
+    # cookie 30 天过期
+    session:
+      cookie:
+        max-age: 2592000
+
+# springdoc-openapi
+springdoc:
+  group-configs:
+    - group: 'default'
+      paths-to-match: '/**'
+      packages-to-scan: com.gyk.webforge.controller
+# knife4j
+knife4j:
+  enable: true
+  setting:
+    language: zh_cn
+
+# AI
+langchain4j:
+  open-ai:
+    chat-model:
+      base-url: ${WEBFORGE_MODEL_BASE_URL:https://api.deepseek.com}
+      api-key: ${WEBFORGE_MODEL_API_KEY:}
+      model-name: ${WEBFORGE_MODEL_NAME:deepseek-flash}
+      reasoning-effort: ${WEBFORGE_MODEL_REASONING_EFFORT:none}
+#      strict-json-schema: true
+#      response-format: json_object
+      max-tokens: 8192
+      log-requests: true
+      log-responses: true
+    streaming-chat-model:
+      base-url: ${WEBFORGE_MODEL_BASE_URL:https://api.deepseek.com}
+      api-key: ${WEBFORGE_MODEL_API_KEY:}
+      model-name: ${WEBFORGE_MODEL_NAME:deepseek-flash}
+      reasoning-effort: ${WEBFORGE_MODEL_REASONING_EFFORT:none}
+      max-tokens: 8192
+      log-requests: true
+      log-responses: true
+    routing-chat-model:
+      base-url: ${WEBFORGE_MODEL_BASE_URL:https://api.deepseek.com}
+      api-key: ${WEBFORGE_MODEL_API_KEY:}
+      model-name: ${WEBFORGE_ROUTING_MODEL_NAME:${WEBFORGE_MODEL_NAME:deepseek-flash}}
+      reasoning-effort: ${WEBFORGE_MODEL_REASONING_EFFORT:none}
+      max-tokens: 512
+      log-requests: false
+      log-responses: false
+    reasoning-streaming-chat-model:
+      base-url: ${WEBFORGE_MODEL_BASE_URL:https://api.deepseek.com}
+      api-key: ${WEBFORGE_MODEL_API_KEY:}
+      model-name: ${WEBFORGE_VUE_MODEL_NAME:${WEBFORGE_MODEL_NAME:deepseek-flash}}
+      reasoning-effort: ${WEBFORGE_MODEL_REASONING_EFFORT:none}
+      max-tokens: 8192
+      log-requests: false
+      log-responses: false
+
+web-forge:
+  vue-task:
+    event-store: redis
+    artifact-root: ${WEBFORGE_VUE_ARTIFACT_ROOT:}
+    replay-probe-enabled: false
+    max-build-recoveries: 1
+    mq:
+      enabled: false
+      name-server: 127.0.0.1:9876
+      producer-group: web_forge_vue_producer
+      generation-group: web_forge_vue_generation
+      build-group: web_forge_vue_build
+      generation-topic: WebForgeVueGeneration
+      build-topic: WebForgeVueBuild
+      generation-concurrency: ${WEBFORGE_VUE_GENERATION_CONCURRENCY:8}
+      build-concurrency: ${WEBFORGE_VUE_BUILD_CONCURRENCY:4}
+      send-timeout-ms: 1000
+      redispatch-interval-seconds: 15
+      max-reconsume-times: 3
+      dispatch-batch-size: 32
+      dispatch-fixed-delay-ms: 5000
+    timeout-sweep:
+      enabled: false
+      # 首轮等待及每轮结束后的等待间隔，单位毫秒
+      fixed-delay-ms: 5000
+      batch-size: 100
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    distribution:
+      # 不加这一行，耗时指标只有 _sum/_count，PromQL 算不出任何分位数
+      percentiles-histogram:
+        webforge.vue.admission: true
+        ai_model_response_duration_seconds: true
+      # histogram_quantile 只能在桶内线性插值，桶越稀估值越粗；
+      # 显式给出大模型响应常见区间的边界，P95 才有意义
+      slo:
+        ai_model_response_duration_seconds: 1s,2s,5s,10s,20s,30s,60s,120s,300s

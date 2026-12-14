@@ -1,0 +1,23 @@
+name: 缺陷
+description: 提供可复现问题及验证依据
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 触发场景与实际结果
+      description: 包含操作步骤、应用模式及脱敏错误；不要填写密钥或用户私密 Prompt。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果与验收
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 环境与证据
+      description: Git SHA、工作区差异、JDK/Node、任务开关、依赖服务及脱敏日志。
+    validations:
+      required: true

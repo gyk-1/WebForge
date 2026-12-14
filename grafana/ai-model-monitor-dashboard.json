@@ -1,0 +1,1466 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "AI 模型调用监控：请求量、成功率、耗时、Token 消耗、错误分布。数据源为 Spring Boot Actuator /actuator/prometheus 暴露的 ai_model_* 指标。",
+  "editable": true,
+  "fiscalPeriods": [],
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "description": "AI 模型发起的调用次数（含多轮工具循环，一次用户对话可能对应多次模型调用）。用 max_over_time 取窗口内计数器峰值 = 自进程启动以来的累计值；不用 increase，因为低频新计数器在大窗口下 increase 会算出 0（详见最后的使用说明）。应用重启后计数归零。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 5,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(max_over_time(ai_model_requests_total{status='started', app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range]))",
+          "legendFormat": "请求次数",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "请求总次数",
+      "type": "stat"
+    },
+    {
+      "description": "success / started（均为自进程启动以来的累计值）。>1 说明有流中途断开未回调 onError；<1 说明有请求既没成功也没失败。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "max": 1,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.9
+              },
+              {
+                "color": "green",
+                "value": 0.98
+              }
+            ]
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 5,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "minVizHeight": 75,
+        "minVizWidth": 75,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true,
+        "sizing": "auto"
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(max_over_time(ai_model_requests_total{status='success', app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range])) / sum(max_over_time(ai_model_requests_total{status='started', app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range]))",
+          "legendFormat": "成功率",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "成功率",
+      "type": "gauge"
+    },
+    {
+      "description": "平均每次模型调用的墙钟耗时 = duration_sum / duration_count。注意：指标目前是 summary 类型，只有 _sum 和 _count，算不出 P95/P99，只能算平均值。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 30
+              },
+              {
+                "color": "red",
+                "value": 60
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 5,
+        "x": 9,
+        "y": 0
+      },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(max_over_time(ai_model_response_duration_seconds_sum{app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range])) / sum(max_over_time(ai_model_response_duration_seconds_count{app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range]))",
+          "legendFormat": "平均耗时",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "平均响应耗时",
+      "type": "stat"
+    },
+    {
+      "description": "只统计 input + output，排除 token_type='total'，否则 total 本身就是 input+output，会被重复计入。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 5,
+        "x": 14,
+        "y": 0
+      },
+      "id": 4,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(max_over_time(ai_model_tokens_total{token_type!='total', app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range]))",
+          "legendFormat": "Token 总量",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Token 总消耗",
+      "type": "stat"
+    },
+    {
+      "description": "失败调用次数（onError 上报）。示例数据中该指标尚未出现——说明采集时还没有失败请求，不是面板坏了。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 5,
+        "x": 19,
+        "y": 0
+      },
+      "id": 5,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(max_over_time(ai_model_errors_total{app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range]))",
+          "legendFormat": "错误次数",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "错误次数",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "id": 6,
+      "title": "趋势",
+      "type": "row"
+    },
+    {
+      "description": "按 status 维度的调用速率。三条线理论上应当重合；started 明显高于 success 说明有流被中途取消（前端关页面、超时）。",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "lineInterpolation": "linear",
+            "lineStyle": {
+              "fill": "solid"
+            },
+            "lineWidth": 1,
+            "pointSize": 5,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 6
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (status) (rate(ai_model_requests_total{app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__rate_interval]))",
+          "legendFormat": "{{status}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "调用速率（按状态）",
+      "type": "timeseries"
+    },
+    {
+      "description": "Token 消耗速率，按 token_type 拆分。同样排除 total 避免双算。input 远高于 output 通常意味着工具循环里历史文件正文被反复重放。",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 25,
+            "gradientMode": "none",
+            "lineInterpolation": "linear",
+            "lineStyle": {
+              "fill": "solid"
+            },
+            "lineWidth": 1,
+            "pointSize": 5,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 6
+      },
+      "id": 8,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "sum"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (token_type) (rate(ai_model_tokens_total{token_type!='total', app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__rate_interval]))",
+          "legendFormat": "{{token_type}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Token 消耗速率（input / output）",
+      "type": "timeseries"
+    },
+    {
+      "description": "sum 与 count 的比值随时间的变化，就是这段时间内每次调用的平均耗时。耗时随轮次上升是工具循环把上下文越拖越长的典型信号。",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "lineInterpolation": "smooth",
+            "lineStyle": {
+              "fill": "solid"
+            },
+            "lineWidth": 2,
+            "pointSize": 5,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      },
+      "id": 9,
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (model_name) (rate(ai_model_response_duration_seconds_sum{app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__rate_interval])) / sum by (model_name) (rate(ai_model_response_duration_seconds_count{app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__rate_interval]))",
+          "legendFormat": "{{model_name}} 平均",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "平均响应耗时趋势",
+      "type": "timeseries"
+    },
+    {
+      "description": "哪个应用在打模型。线数 = app_id 数 × 模型数；若单应用线数过多可把 app_id 面板换成下面的排行榜。",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "lineInterpolation": "linear",
+            "lineStyle": {
+              "fill": "solid"
+            },
+            "lineWidth": 1,
+            "pointSize": 5,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 15
+      },
+      "id": 10,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "topk(10, sum by (app_id) (rate(ai_model_requests_total{status='started', app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__rate_interval])))",
+          "legendFormat": "app {{app_id}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "调用速率 Top10（按 appId）",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 24
+      },
+      "id": 17,
+      "panels": [],
+      "title": "响应耗时分位数（需要 histogram 开关）",
+      "type": "row"
+    },
+    {
+      "description": "由 ai_model_response_duration_seconds_bucket 经 histogram_quantile 算出，是「这段时间内每次调用的耗时分布」，比平均值更能暴露长尾。依赖 application.yml 的 percentiles-histogram 开关，改完必须重启应用；重启前本面板必然 No data。数值只能在桶内线性插值，精度受 SLO 边界限制。",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "lineInterpolation": "smooth",
+            "lineStyle": {
+              "fill": "solid"
+            },
+            "lineWidth": 2,
+            "pointSize": 5,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 25
+      },
+      "id": 18,
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(ai_model_response_duration_seconds_bucket{app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__rate_interval])))",
+          "legendFormat": "P50",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(ai_model_response_duration_seconds_bucket{app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__rate_interval])))",
+          "legendFormat": "P95",
+          "range": true,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(ai_model_response_duration_seconds_bucket{app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__rate_interval])))",
+          "legendFormat": "P99",
+          "range": true,
+          "refId": "C"
+        }
+      ],
+      "title": "分位数趋势（P50 / P95 / P99）",
+      "type": "timeseries"
+    },
+    {
+      "description": "instant 查询，取时间范围末端各模型的 P95/P99。用来对比不同模型/不同上下文长度下的长尾差异。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-BlPu"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 25
+      },
+      "id": 19,
+      "options": {
+        "displayMode": "gradient",
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "maxVizHeight": 300,
+        "minVizHeight": 16,
+        "minVizWidth": 8,
+        "namePlacement": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true,
+        "sizing": "auto",
+        "valueMode": "color"
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (le, model_name) (rate(ai_model_response_duration_seconds_bucket{app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__rate_interval])))",
+          "instant": true,
+          "legendFormat": "{{model_name}} P95",
+          "range": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.99, sum by (le, model_name) (rate(ai_model_response_duration_seconds_bucket{app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__rate_interval])))",
+          "instant": true,
+          "legendFormat": "{{model_name}} P99",
+          "range": false,
+          "refId": "B"
+        }
+      ],
+      "title": "分位数快照（按模型）",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 34
+      },
+      "id": 11,
+      "title": "排行与明细",
+      "type": "row"
+    },
+    {
+      "description": "时间范围内各应用的 Token 消耗排行（input+output，不含 total）。用来定位成本大户。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-BlPu"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 0,
+        "y": 35
+      },
+      "id": 12,
+      "options": {
+        "displayMode": "gradient",
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "maxVizHeight": 300,
+        "minVizHeight": 16,
+        "minVizWidth": 8,
+        "namePlacement": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true,
+        "sizing": "auto",
+        "valueMode": "color"
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "topk(10, sum by (app_id) (max_over_time(ai_model_tokens_total{token_type!='total', app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range])))",
+          "instant": true,
+          "legendFormat": "app {{app_id}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Token 消耗 Top10（按 appId）",
+      "type": "bargauge"
+    },
+    {
+      "description": "每个应用在当前窗口内的人均/单均 Token 强度 = tokens / 调用次数。用来区分“调用多”和“每次都很重”。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-YlRd"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 8,
+        "y": 35
+      },
+      "id": 13,
+      "options": {
+        "displayMode": "gradient",
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "maxVizHeight": 300,
+        "minVizHeight": 16,
+        "minVizWidth": 8,
+        "namePlacement": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true,
+        "sizing": "auto",
+        "valueMode": "color"
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "topk(10, sum by (app_id) (max_over_time(ai_model_tokens_total{token_type!='total', app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range])) / sum by (app_id) (max_over_time(ai_model_requests_total{status='started', app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range])))",
+          "instant": true,
+          "legendFormat": "app {{app_id}} tokens/次",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "单次调用 Token 强度 Top10",
+      "type": "bargauge"
+    },
+    {
+      "description": "按 error_message 维度展开。注意：错误原文作标签基数不受控制，一旦消息里含 ID/时间戳就会炸出成千上万条时间序列，生产上建议改成长度截断 + 归一化的错误码。",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "lineInterpolation": "linear",
+            "lineStyle": {
+              "fill": "solid"
+            },
+            "lineWidth": 2,
+            "pointSize": 5,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 35
+      },
+      "id": 14,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (error_message) (increase(ai_model_errors_total{app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__rate_interval]))",
+          "legendFormat": "{{error_message}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "错误分布",
+      "type": "timeseries"
+    },
+    {
+      "description": "同一行内并列：调用次数 / 成功次数 / Token 消耗 / 平均耗时。合并键为 user_id + app_id + model_name。",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "调用次数"
+              },
+              {
+                "id": "unit",
+                "value": "short"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "成功次数"
+              },
+              {
+                "id": "unit",
+                "value": "short"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Token 消耗"
+              },
+              {
+                "id": "unit",
+                "value": "short"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #D"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "平均耗时"
+              },
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "user_id"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "用户 ID"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "app_id"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "应用 ID"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "model_name"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "模型"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 44
+      },
+      "id": 15,
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "countRows": false,
+          "fields": "",
+          "reducer": [
+            "sum"
+          ],
+          "show": false
+        },
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Token 消耗",
+            "desc": true
+          }
+        ]
+      },
+      "pluginVersion": "11.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (user_id, app_id, model_name) (max_over_time(ai_model_requests_total{status='started', app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range]))",
+          "format": "table",
+          "instant": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (user_id, app_id, model_name) (max_over_time(ai_model_requests_total{status='success', app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range]))",
+          "format": "table",
+          "instant": true,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (user_id, app_id, model_name) (max_over_time(ai_model_tokens_total{token_type!='total', app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range]))",
+          "format": "table",
+          "instant": true,
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (user_id, app_id, model_name) (max_over_time(ai_model_response_duration_seconds_sum{app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range])) / sum by (user_id, app_id, model_name) (max_over_time(ai_model_response_duration_seconds_count{app_id=~'$app_id', user_id=~'$user_id', model_name=~'$model_name'}[$__range]))",
+          "format": "table",
+          "instant": true,
+          "refId": "D"
+        }
+      ],
+      "title": "用户 x 应用 明细汇总",
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {
+            "mode": "outer"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "app_id": 1,
+              "model_name": 2,
+              "user_id": 0
+            },
+            "renameByName": {}
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 54
+      },
+      "id": 16,
+      "options": {
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        },
+        "content": "## 读这张看板前必须知道的三件事\n\n**1）耗时默认只有平均值，P95/P99 依赖 histogram 开关。**\n`ai_model_response_duration_seconds` 在 `/actuator/prometheus` 里是 `TYPE ... summary`，只有 `_sum` 和 `_count` 两条序列，**没有 `_quantile`**。Grafana 里任何分位数的 PromQL 都会返回空。想要 P95，需要在 `application.yml` 打开：\n\n```yaml\nmanagement:\n  metrics:\n    distribution:\n      percentiles-histogram:\n        ai_model_response_duration_seconds: true\n      # histogram_quantile 只能在桶内插值，显式给桶边界，P95 才有分辨率\n      slo:\n        ai_model_response_duration_seconds: 1s,2s,5s,10s,20s,30s,60s,120s,300s\n```\n\n打开后会多出 `_bucket` 序列，就能用 `histogram_quantile(0.95, sum by (le) (rate(ai_model_response_duration_seconds_bucket[$__rate_interval])))`。本看板「响应耗时分位数」那一行就是用它算的。**这个开关只影响新建的 Timer，所以改完必须重启应用**；重启后还要等至少一次模型调用把 `_bucket` 写出来。在那之前这两个面板显示 No data 是预期行为，不是面板写错了。\n\n**2）“一次用户对话”不等于“一次模型调用”。**\nVUE 项目带工具循环，每轮工具调用都会再发一次请求，`onRequest` / `onResponse` 各上报一次。所以“请求次数”是模型调用次数，`平均耗时` 是单次模型调用的耗时，不是用户等待整个项目的时长。示例数据 `sum=91.285863 / count=2 = 45.64s` 就是这个含义。\n\n**3）`token_type` 里 total 是 input+output 的重复计数。**\n所有 Token 面板都写了 `token_type!='total'`。新增 Token 相关面板时**必须**带上这个过滤，否则成本会直接翻倍。\n\n## 当前数据的基数风险\n\n标签组合是 `user_id x app_id x model_name x status`，以及错误面板的 `error_message`。`error_message` 直接用异常原文当标签，一旦消息里带 ID、时间戳，时间序列数量会失控；`AiModelMetricsCollector` 里 `errorCountersCache` 的 key 也含 `errorMessage`，同样会无界增长。建议改成错误码或枚举。\n## 为什么顶部数字用 max_over_time 而不是 increase（本次踩的坑）\n\n`increase(v[24h])` 的算法是：取窗口内**第一个和最后一个样本的差值**，再按样本间隔外推。官方文档明确它**至少需要 2 个样本**，且建议用于告警和慢速计数器。\n\n本项目刚接入监控时，计数器只有几分钟寿命，而且 Micrometer 的 counter 在第一次 increment 之前**根本不会出现在 /actuator/prometheus 里**——也就是说 Prometheus 抓到的第一个样本往往已经是 2。于是：\n\n- 24h 窗口：首末样本都是 2 → 差值 0 → 顶部面板显示 **0**；\n- 耗时面板：`0 / 0` → NaN → 显示**空白**；\n- 趋势面板用 `$__rate_interval`（几分钟），窗口里刚好跨到数值变化 → **有值**。\n\n这就是\"趋势有数据、顶部是 0\"的完整原因，不是采集断了。\n\n**max_over_time 的已知偏差**：如果所选时间窗口内发生过应用重启，counter 会归零重涨，`max_over_time` 取到的是重启**前**的峰值，于是数字偏大（不是两次之和，是较大的一段）。要精确的\"窗口内增量\"，正确做法是 `sum(increase(...))` 但把窗口缩到分钟级（和趋势面板一致），或者给指标加 `process_start_time` 辅助判断。\n\n`max_over_time(counter[24h])` 只取窗口内的最大值，1 个样本就能出数，语义是**自进程启动以来的累计调用量**（重启归零）。开发阶段这就是想要的数字；等接入时间变长、需要\"某时间段内增量\"时，再把窗口缩到 `$__rate_interval` 级别或按小时看趋势面板。\n\n## 想自己复现验证（不消耗 API 额度）\n\n在 Explore 里跑 instant 查询对比三者：\n\n```promql\nai_model_requests_total                       # 原始序列，看有几个样本\nsum(increase(ai_model_requests_total{status='started'}[24h]))   # 预期 0 或远小于真实值\nsum(max_over_time(ai_model_requests_total{status='started'}[24h]))  # 预期 = 真实累计次数\n```\n再确认抓取间隔：Prometheus  targets 页面看该 job 的 scrape interval，间隔越大，24h 窗口的 increase 越容易失真。",
+        "contentType": "markdown",
+        "mode": "markdown"
+      },
+      "title": "使用说明与已知限制",
+      "type": "text"
+    }
+  ],
+  "preload": false,
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": [
+    "ai",
+    "monitoring",
+    "web-forge"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 0,
+        "includeAll": false,
+        "label": "数据源",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "type": "datasource"
+      },
+      {
+        "current": {
+          "selectedText": "All",
+          "text": "All",
+          "value": "$__all"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(ai_model_requests_total, app_id)",
+        "hide": 0,
+        "includeAll": true,
+        "allValue": ".*",
+        "label": "应用 ID",
+        "multi": true,
+        "name": "app_id",
+        "options": [],
+        "query": "label_values(ai_model_requests_total, app_id)",
+        "refresh": 2,
+        "regex": "",
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {
+          "selectedText": "All",
+          "text": "All",
+          "value": "$__all"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(ai_model_requests_total, user_id)",
+        "hide": 0,
+        "includeAll": true,
+        "allValue": ".*",
+        "label": "用户 ID",
+        "multi": true,
+        "name": "user_id",
+        "options": [],
+        "query": "label_values(ai_model_requests_total, user_id)",
+        "refresh": 2,
+        "regex": "",
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {
+          "selectedText": "All",
+          "text": "All",
+          "value": "$__all"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(ai_model_requests_total, model_name)",
+        "hide": 0,
+        "includeAll": true,
+        "allValue": ".*",
+        "label": "模型",
+        "multi": true,
+        "name": "model_name",
+        "options": [],
+        "query": "label_values(ai_model_requests_total, model_name)",
+        "refresh": 2,
+        "regex": "",
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "AI 模型调用监控",
+  "uid": "ai-model-monitor",
+  "version": 1,
+  "weekStart": ""
+}

@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gyk.webforge.mapper.VueGenerationTaskMapper">
+    <select id="lockAdmission" resultType="java.lang.Integer" useCache="false">
+        SELECT id FROM vue_task_admission WHERE id = 1 FOR UPDATE
+    </select>
+
+    <select id="findConfirmedReplay" resultType="java.lang.Long" useCache="false">
+        SELECT t.id
+        FROM vue_generation_task t JOIN app a ON a.id = t.app_id
+        WHERE t.app_id = #{appId} AND t.request_id = #{requestId} AND t.request_hash = #{requestHash}
+          AND t.user_id = #{userId} AND a.userId = #{userId} AND a.isDelete = 0
+          AND CAST(a.codeGenType AS BINARY) = CAST(#{codeGenType} AS BINARY)
+    </select>
+
+    <select id="selectDispatchStage" resultType="com.gyk.webforge.model.enums.VueGenerationTaskStatus">
+        SELECT status FROM vue_generation_task WHERE id = #{taskId} AND status IN ('QUEUED','BUILD_QUEUED')
+    </select>
+
+    <sql id="dispatchDue">
+        deadline_at &gt; UTC_TIMESTAMP(3)
+        AND (next_dispatch_at IS NULL OR next_dispatch_at &lt;= UTC_TIMESTAMP(3))
+    </sql>
+
+    <update id="reserveDispatch">
+        UPDATE vue_generation_task
+        SET next_dispatch_at = TIMESTAMPADD(SECOND, #{intervalSeconds}, UTC_TIMESTAMP(3))
+        WHERE id = #{taskId} AND status = #{status} AND status IN ('QUEUED','BUILD_QUEUED')
+          AND <include refid="dispatchDue"/>
+    </update>
+
+    <select id="selectQueuedTaskIds" resultType="java.lang.Long">
+        SELECT id FROM vue_generation_task
+        WHERE status = #{status}
+          AND status IN ('QUEUED', 'BUILD_QUEUED')
+          AND id &gt; #{afterId}
+          AND <include refid="dispatchDue"/>
+        ORDER BY id
+        LIMIT #{batchSize}
+    </select>
+
+    <select id="selectAppById" resultType="com.gyk.webforge.model.entity.App">
+        SELECT id, userId, codeGenType
+        FROM app
+        WHERE id = #{appId} AND isDelete = 0
+    </select>
+
+    <select id="lockAppById" resultType="com.gyk.webforge.model.entity.App">
+        SELECT id, userId, codeGenType
+        FROM app
+        WHERE id = #{appId} AND isDelete = 0
+        FOR UPDATE
+    </select>
+
+    <select id="selectQueueDeadline" resultType="java.time.LocalDateTime">
+        SELECT TIMESTAMPADD(SECOND, #{timeoutSeconds}, UTC_TIMESTAMP(3))
+    </select>
+
+    <update id="claimGeneration">
+        UPDATE vue_generation_task
+        SET status = 'GENERATING',
+            attempt_no = attempt_no + 1,
+            deadline_at = TIMESTAMPADD(SECOND, #{timeoutSeconds}, UTC_TIMESTAMP(3)),
+            updated_at = UTC_TIMESTAMP(3)
+        WHERE id = #{taskId}
+          AND status = 'QUEUED'
+          AND deadline_at > UTC_TIMESTAMP(3)
+    </update>
+
+    <update id="finishGeneration">
+        UPDATE vue_generation_task
+        SET status = #{nextStatus},
+            next_dispatch_at = NULL,
+            source_ref = #{sourceRef,jdbcType=VARCHAR},
+            deadline_at = TIMESTAMPADD(SECOND, #{buildQueueTimeoutSeconds,jdbcType=INTEGER}, UTC_TIMESTAMP(3)),
+            error_code = #{errorCode,jdbcType=VARCHAR},
+            error_summary = #{errorSummary,jdbcType=VARCHAR},
+            updated_at = UTC_TIMESTAMP(3)
+        WHERE id = #{taskId}
+          AND status = 'GENERATING'
+          AND attempt_no = #{attemptNo}
+          AND deadline_at > UTC_TIMESTAMP(3)
+    </update>
+
+    <update id="claimBuild">
+        UPDATE vue_generation_task
+        SET status = 'BUILDING',
+            attempt_no = attempt_no + 1,
+            deadline_at = TIMESTAMPADD(SECOND, #{timeoutSeconds}, UTC_TIMESTAMP(3)),
+            updated_at = UTC_TIMESTAMP(3)
+        WHERE id = #{taskId}
+          AND status = 'BUILD_QUEUED'
+          AND deadline_at > UTC_TIMESTAMP(3)
+    </update>
+
+    <!-- 文件复制可能持续较久，同一执行线程的每次资格检查都重新读取数据库。 -->
+    <select id="selectLiveBuildClaim" resultType="com.gyk.webforge.model.dto.vuetask.VueBuildTaskClaim"
+            flushCache="true" useCache="false">
+        SELECT id, attempt_no, app_id, source_ref, deadline_at
+        FROM vue_generation_task
+        WHERE id = #{taskId} AND status = 'BUILDING'
+          AND source_ref IS NOT NULL AND deadline_at > UTC_TIMESTAMP(3)
+    </select>
+
+    <update id="finishBuild">
+        UPDATE vue_generation_task
+        SET status = #{nextStatus},
+            dist_ref = #{distRef,jdbcType=VARCHAR},
+            deadline_at = NULL,
+            error_code = #{errorCode,jdbcType=VARCHAR},
+            error_summary = #{errorSummary,jdbcType=VARCHAR},
+            updated_at = UTC_TIMESTAMP(3)
+        WHERE id = #{taskId}
+          AND status = 'BUILDING'
+          AND attempt_no = #{attemptNo}
+          AND deadline_at > UTC_TIMESTAMP(3)
+    </update>
+
+    <update id="retryBuild">
+        UPDATE vue_generation_task
+        SET status = 'BUILD_QUEUED',
+            next_dispatch_at = NULL,
+            deadline_at = TIMESTAMPADD(SECOND, #{timeoutSeconds}, UTC_TIMESTAMP(3)),
+            dist_ref = NULL,
+            error_code = NULL,
+            error_summary = NULL,
+            updated_at = UTC_TIMESTAMP(3)
+        WHERE id = #{taskId}
+          AND status = 'BUILD_FAILED'
+          AND attempt_no = #{attemptNo}
+    </update>
+
+    <select id="selectExpiredTasks" resultType="com.gyk.webforge.model.dto.vuetask.VueExpiredTask">
+        SELECT id, app_id, status, attempt_no, deadline_at, source_ref, build_recovery_count
+        FROM vue_generation_task
+        WHERE status IN ('QUEUED', 'GENERATING', 'BUILD_QUEUED', 'BUILDING')
+          AND deadline_at &lt;= UTC_TIMESTAMP(3)
+        ORDER BY deadline_at, id
+        LIMIT #{batchSize}
+    </select>
+
+    <!-- 候选可能来自另一轮扫描。即使新尝试也已超时，旧快照仍不能处置它。 -->
+    <sql id="observedExpiredTasks">
+        <foreach collection="tasks" item="task" open="(" separator=" OR " close=")">
+            (id = #{task.id} AND status = #{task.status} AND attempt_no = #{task.attemptNo}
+                AND deadline_at = #{task.deadlineAt})
+        </foreach>
+        AND deadline_at &lt;= UTC_TIMESTAMP(3)
+    </sql>
+
+    <update id="requeueExpiredBuilds">
+        UPDATE vue_generation_task FORCE INDEX (PRIMARY)
+        SET status = 'BUILD_QUEUED',
+            build_recovery_count = build_recovery_count + 1,
+            next_dispatch_at = NULL,
+            deadline_at = TIMESTAMPADD(SECOND, #{queueSeconds}, UTC_TIMESTAMP(3)),
+            dist_ref = NULL, error_code = NULL, error_summary = NULL,
+            updated_at = UTC_TIMESTAMP(3)
+        WHERE status = 'BUILDING' AND build_recovery_count &lt; #{limit}
+          AND <include refid="observedExpiredTasks"/>
+        ORDER BY id
+    </update>
+
+    <update id="expireTasks">
+        UPDATE vue_generation_task FORCE INDEX (PRIMARY)
+        <!-- 错误原因使用原状态判断，因此在修改状态之前赋值。 -->
+        SET error_code = CASE status
+                WHEN 'QUEUED' THEN 'GENERATION_QUEUE_TIMEOUT'
+                WHEN 'GENERATING' THEN 'GENERATION_TIMEOUT'
+                WHEN 'BUILD_QUEUED' THEN 'BUILD_QUEUE_TIMEOUT'
+                WHEN 'BUILDING' THEN 'BUILD_TIMEOUT'
+            END,
+            error_summary = CASE status
+                WHEN 'QUEUED' THEN '生成排队超时'
+                WHEN 'GENERATING' THEN '生成执行超时'
+                WHEN 'BUILD_QUEUED' THEN '构建排队超时'
+                WHEN 'BUILDING' THEN '构建执行超时'
+            END,
+            status = CASE
+                WHEN status IN ('QUEUED', 'GENERATING') THEN 'GEN_FAILED'
+                ELSE 'BUILD_FAILED'
+            END,
+            deadline_at = NULL,
+            updated_at = UTC_TIMESTAMP(3)
+        WHERE <include refid="observedExpiredTasks"/>
+        ORDER BY id
+    </update>
+</mapper>

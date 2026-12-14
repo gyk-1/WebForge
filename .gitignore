@@ -1,0 +1,56 @@
+# Local settings and credentials
+application-local.yml
+application-local.yaml
+application-local.properties
+.env
+.env.*
+!web-forge-frontend/.env.development
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+
+# Local data, generated websites and logs
+tmp/
+logs/
+*.log
+*.sql.gz
+*.dump
+__pycache__/
+.DS_Store
+Thumbs.db
+
+HELP.md
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
